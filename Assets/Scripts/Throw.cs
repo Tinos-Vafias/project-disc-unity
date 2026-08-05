@@ -5,24 +5,13 @@ using UnityEngine.Serialization;
 public class Throw : MonoBehaviour
 {
     //Initializing variables
-    private int _speedStat;
-    private int _glideStat;
-    private int _turnStat;
-    private int _fadeStat;
     private bool _canLaunch;
-    private bool _addFade;
     public bool _isFlying;
-    private bool _isleftRight;
-    private int _leftRight = 1;
-    private float _turnImpulse = 2.75f;
-    private float _fadeImpulse = 2.75f;
-    private float _turnTilt;
-    private float _fadeTilt;
     private bool _changeCamera;
     private bool _hasCollided;
 
     private bool hasLaunched = false;
-    
+
     public Rigidbody rigidbody;
     public Camera discCamera;
     public Camera sceneCamera;
@@ -32,6 +21,10 @@ public class Throw : MonoBehaviour
     private GameObject disc;
     public Canvas throwUI;
     private GameInfo gameInfo;
+
+    // Runs the huckit aerodynamic simulation and plays the resulting flight path back
+    // against `rigidbody`. Assign the same GameObject/Rigidbody as Throw's own `rigidbody`.
+    public DiscFlightPlayer discFlightPlayer;
 
     void Awake()
     {
@@ -49,6 +42,23 @@ public class Throw : MonoBehaviour
         }
 
         disc = gameObject;
+
+        // The prefab that discSpawn instantiates doesn't always have this wired in the
+        // Inspector, so resolve it here instead of blowing up in Launch().
+        if (discFlightPlayer == null)
+        {
+            discFlightPlayer = GetComponent<DiscFlightPlayer>() ?? GetComponentInChildren<DiscFlightPlayer>();
+        }
+        if (discFlightPlayer == null)
+        {
+            Debug.LogWarning("No DiscFlightPlayer assigned on " + name +
+                             " - adding one with default flight settings. Add it to the disc prefab to tune it.");
+            discFlightPlayer = gameObject.AddComponent<DiscFlightPlayer>();
+        }
+        if (discFlightPlayer.rigidbody == null)
+        {
+            discFlightPlayer.rigidbody = rigidbody != null ? rigidbody : GetComponent<Rigidbody>();
+        }
     }
     
     // Start is called once before the first execution of Update after the MonoBehaviour is created
@@ -90,7 +100,10 @@ public class Throw : MonoBehaviour
             _hasSwitchedBack = true; // ensure switch only happens once
             Debug.Log("Switching camera");
             //Change slighty to make it look appealing lol
-            playerObject.transform.position = new Vector3(disc.transform.position.x, disc.transform.position.y + 3.5f, disc.transform.position.z);
+            if (playerObject != null)
+            {
+                playerObject.transform.position = new Vector3(disc.transform.position.x, disc.transform.position.y + 3.5f, disc.transform.position.z);
+            }
             Destroy(disc);
         }
         
@@ -116,60 +129,26 @@ public class Throw : MonoBehaviour
             }
             throwUI.enabled = true;
         }
-        
 
-         //Adding flying mechanics over from the blueprint
-         if (_addFade && _isFlying && !_hasCollided)
-         {
-             //Debug.Log(rigidbody.linearVelocity);
-             Vector3 horizontalVelocity = new Vector3(rigidbody.linearVelocity.x, 0f, rigidbody.linearVelocity.z);
-             float horizontalSpeed = horizontalVelocity.magnitude;
-             
-             Vector3 right = Vector3.ProjectOnPlane(disc.transform.right, Vector3.up).normalized;
-
-             if (horizontalSpeed >= 94.5f) // Adjusted threshold
-             {
-                 if (horizontalSpeed < 0.1f) 
-                     return;
-                 if (right.sqrMagnitude > 0.001f)
-                 {
-                     Debug.Log("Adding Turn " + horizontalSpeed);
-                     Vector3 finalTurnImpulse = -right * (_turnImpulse * _leftRight);
-                     rigidbody.AddForce(finalTurnImpulse, ForceMode.Force);
-                 }
-             
-             }
-             else if (horizontalSpeed <= 93.5f)
-             {
-                 if (horizontalSpeed < 0.1f) 
-                     return;
-                 Debug.Log("Applying Fade " + horizontalSpeed);
-                 Vector3 finalFadeImpulse = right * (_fadeImpulse * _leftRight); // opposite direction
-                 rigidbody.AddForce(finalFadeImpulse, ForceMode.Force);
-                 
-             }
-        }
+        // Flight physics (aerodynamic lift/drag/turn/fade) now live entirely in
+        // DiscFlightPlayer, which was started from Launch() below and drives
+        // `rigidbody` itself every FixedUpdate. Nothing else needed here.
     }
     
     public void Launch()
     {
         Debug.Log("Launching");
         hasLaunched = true;
-        
-        rigidbody.isKinematic = false; // Enable physics
-        
-        Vector3 forward = playerObject.transform.forward; // Get character's forward direction
 
-        // Add later - Modify this initial impulse in tandem with speed and glide stats
-        Vector3 impulse = forward.normalized * 100f + Vector3.up * 20f; // forward + upward impulse
-        //In the original blueprint, there also seems to be one impulse for teh intial speed, 
-        // and one for the glide - experiment with these
-        
-        rigidbody.AddForce(impulse, ForceMode.Impulse);
-        
+        // DiscFlightPlayer runs the full huckit flight simulation and plays it back
+        // against `rigidbody` (including switching it to/from kinematic as needed),
+        // replacing the old fixed impulse + threshold-based turn/fade force.
+        // Fall back to the disc's own facing if no "Player"-tagged object exists.
+        Vector3 throwDirection = playerObject != null ? playerObject.transform.forward : transform.forward;
+        discFlightPlayer.BeginFlight(throwDirection, transform.position);
+
         _canLaunch = false;
-        _addFade = true;
-        
+
         SwitchCamera(true);
     }
 

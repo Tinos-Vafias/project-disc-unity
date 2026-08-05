@@ -1861,7 +1861,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2699883952214692793, guid: f15b0fd2d1a93624aa01b41b2b6e8c39, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3510346735726194208, guid: f15b0fd2d1a93624aa01b41b2b6e8c39, type: 3}
       propertyPath: m_Name
@@ -1869,6 +1869,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4505810744840207669, guid: f15b0fd2d1a93624aa01b41b2b6e8c39, type: 3}
       propertyPath: m_AnchorMax.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8523463961331293164, guid: f15b0fd2d1a93624aa01b41b2b6e8c39, type: 3}
+      propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 9015269948290484118, guid: f15b0fd2d1a93624aa01b41b2b6e8c39, type: 3}
