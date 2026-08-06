@@ -84,10 +84,21 @@ public class Throw : MonoBehaviour
 
         if (_isFlying)
         {
-            _timeSinceLaunch += Time.deltaTime;
-            if (rigidbody.linearVelocity.magnitude < 0.1f && _timeSinceLaunch > 0.2f)
+            // While discFlightPlayer is actively playing back the simulated flight, the
+            // Rigidbody is kinematic, and Unity always reports a kinematic body's
+            // linearVelocity as 0 (it isn't tracked, and can't be set - see
+            // DiscFlightPlayer.ApplySample). Checking velocity before that hand-off would
+            // read 0 from frame one and end the throw ~0.2s after launch. Only start this
+            // "has it settled" check once discFlightPlayer has switched back to normal
+            // physics and the velocity it reports is actually real.
+            bool readyToCheckVelocity = discFlightPlayer == null || !discFlightPlayer.IsFlying;
+            if (readyToCheckVelocity)
             {
-                _isFlying = false;
+                _timeSinceLaunch += Time.deltaTime;
+                if (rigidbody.linearVelocity.magnitude < 0.1f && _timeSinceLaunch > 0.2f)
+                {
+                    _isFlying = false;
+                }
             }
         }
         

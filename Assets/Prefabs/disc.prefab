@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 1849114215214633833}
   - component: {fileID: 7030441505133684456}
   - component: {fileID: 610939969453850692}
+  - component: {fileID: 8842315507743268104}
   m_Layer: 0
   m_Name: disc_mk1
   m_TagString: Disc
@@ -160,6 +161,7 @@ MonoBehaviour:
   _timeSinceLaunch: 0
   playerObject: {fileID: 0}
   throwUI: {fileID: 0}
+  discFlightPlayer: {fileID: 8842315507743268104}
 --- !u!114 &610939969453850692
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -174,6 +176,33 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   spawnLocation: {fileID: 0}
   respawnDelay: 5
+--- !u!114 &8842315507743268104
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2386302949116133190}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 294e54af5fa0c2445902f5d03e0d694c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  rigidbody: {fileID: 1849114215214633833}
+  useCustomStats: 0
+  discType: 1
+  massGrams: 175
+  customSpeed: 5
+  customGlide: 4
+  customTurn: 0
+  customFade: 2
+  speedMph: 50
+  spinRevPerSec: 27
+  spinDir: 1
+  launchAngleDeg: 10
+  noseAngleDeg: 4
+  rollAngleDeg: 8
+  metersToSceneUnits: 3.28084
 --- !u!1 &3091368874350616152
 GameObject:
   m_ObjectHideFlags: 0

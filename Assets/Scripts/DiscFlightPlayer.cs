@@ -54,6 +54,7 @@ public class DiscFlightPlayer : MonoBehaviour
     private Vector3 _origin;
     private Vector3 _forwardDir;
     private Vector3 _leftDir;
+    private Vector3 _lastWorldVel;
 
     public bool IsFlying => _isPlaying;
 
@@ -149,15 +150,18 @@ public class DiscFlightPlayer : MonoBehaviour
         // turn/fade direction) correct.
         Vector3 worldOffset = (s.pos.x * _forwardDir + s.pos.y * _leftDir + s.pos.z * Vector3.up) * metersToSceneUnits;
         Vector3 worldVel = (s.vel.x * _forwardDir + s.vel.y * _leftDir + s.vel.z * Vector3.up) * metersToSceneUnits;
+        _lastWorldVel = worldVel;
 
         if (rigidbody != null)
         {
             rigidbody.MovePosition(_origin + worldOffset);
-            // Keeping linearVelocity in sync (even while kinematic) does two things: it stops
-            // Throw.cs's existing "has it basically stopped" check from firing early, and it
-            // means the Rigidbody already has the right velocity the instant we hand off to
-            // normal physics below.
-            rigidbody.linearVelocity = worldVel;
+            // NOTE: we used to also set rigidbody.linearVelocity here to keep it in sync
+            // during the kinematic phase. As of Unity 2022.1, that's not just disallowed
+            // (logs "Setting linear velocity of a kinematic body is not supported") - the
+            // write is silently discarded even if you ignore the error, so a kinematic
+            // Rigidbody's velocity just reads as 0 the whole time regardless. The actual
+            // handoff of _lastWorldVel happens once in EndFlight(), right after the body
+            // stops being kinematic, where setting velocity is fully supported again.
         }
 
         // Visual tilt only - cosmetic. Reuses the already-verified T_dg transform to get the
@@ -182,6 +186,8 @@ public class DiscFlightPlayer : MonoBehaviour
         if (rigidbody != null)
         {
             rigidbody.isKinematic = false;
+            // Only supported once isKinematic is false - order matters here.
+            rigidbody.linearVelocity = _lastWorldVel;
         }
     }
 
