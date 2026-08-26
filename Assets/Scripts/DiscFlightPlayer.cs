@@ -1,6 +1,22 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum ShotType { Drive, Putt }
+
+// A grouped set of the six huckit throw inputs, so Drive and Putt can each be tuned
+// independently in the Inspector without a pile of loose parallel fields.
+[System.Serializable]
+public class ThrowPreset
+{
+    [Range(1f, 100f)] public float speedMph = 50f;
+    [Range(1f, 100f)] public float spinRevPerSec = 27f;
+    [Tooltip("+1 = clockwise spin (right-hand backhand / left-hand forehand). -1 = counter-clockwise (right-hand forehand / left-hand backhand).")]
+    public int spinDir = 1;
+    [Range(-10f, 90f)] public float launchAngleDeg = 10f;
+    [Range(-10f, 20f)] public float noseAngleDeg = 4f;
+    [Range(-180f, 180f)] public float rollAngleDeg = 8f;
+}
+
 // Runs a full HuckitSimulator flight the moment a disc is thrown, then plays that
 // precomputed path back against the disc's Rigidbody every physics step. This replaces
 // the old fixed-threshold turn/fade force hack in Throw.cs.
@@ -29,15 +45,32 @@ public class DiscFlightPlayer : MonoBehaviour
     [Tooltip("0 (no hook back) to 5 (hooks back hard left for a RHBH throw)")]
     [Range(0f, 5f)] public float customFade = 2f;
 
-    [Header("Throw parameters (defaults match the HuckIt notebook's own defaults - " +
-             "wire these to a power meter / aim system once one exists)")]
-    [Range(1f, 100f)] public float speedMph = 50f;
-    [Range(1f, 100f)] public float spinRevPerSec = 27f;
-    [Tooltip("+1 = clockwise spin (right-hand backhand / left-hand forehand). -1 = counter-clockwise (right-hand forehand / left-hand backhand).")]
-    public int spinDir = 1;
-    [Range(-10f, 90f)] public float launchAngleDeg = 10f;
-    [Range(-10f, 20f)] public float noseAngleDeg = 4f;
-    [Range(-180f, 180f)] public float rollAngleDeg = 8f;
+    [Header("Shot type")]
+    [Tooltip("Selects which preset below BeginFlight() reads from. Call SetShotType(...) " +
+             "from a UI button or the power meter to switch before throwing.")]
+    public ShotType shotType = ShotType.Drive;
+
+    [Header("Drive throw parameters (defaults match the HuckIt notebook's own defaults)")]
+    public ThrowPreset driveThrow = new ThrowPreset
+    {
+        speedMph = 50f,
+        spinRevPerSec = 27f,
+        spinDir = 1,
+        launchAngleDeg = 10f,
+        noseAngleDeg = 4f,
+        rollAngleDeg = 8f
+    };
+
+    [Header("Putt throw parameters (less power, flat release - see design note in SetShotType)")]
+    public ThrowPreset puttThrow = new ThrowPreset
+    {
+        speedMph = 20f,
+        spinRevPerSec = 11f,
+        spinDir = 1,
+        launchAngleDeg = 6f,
+        noseAngleDeg = 1f,
+        rollAngleDeg = 0f
+    };
 
     [Header("Scale")]
     [Tooltip("huckit computes in meters. This project's Unity units are feet (GameInfo displays " +
@@ -58,6 +91,20 @@ public class DiscFlightPlayer : MonoBehaviour
 
     public bool IsFlying => _isPlaying;
 
+    // Call this (from a UI button, or the power meter once it's wired in) before Launch()
+    // to pick which preset BeginFlight() reads from.
+    //
+    // Design note on what actually makes a putt feel like a putt, verified against the
+    // simulator rather than guessed: lower speed+spin alone isn't enough on its own - the
+    // single biggest lever for reducing curve turned out to be rollAngleDeg (hyzer/anhyzer).
+    // At identical putt speed/spin, roll=8deg (a drive-style release) drifted about 3x
+    // further sideways than roll=0deg. So the putt preset leans on a flat (near-zero) roll
+    // angle first, with lower speed/spin on top of that to also shorten the distance.
+    public void SetShotType(ShotType type)
+    {
+        shotType = type;
+    }
+
     // forwardDirection: the horizontal direction of the throw (e.g. playerObject.transform.forward).
     // originPosition: where the disc leaves the thrower's hand (e.g. the disc's transform.position at launch).
     public void BeginFlight(Vector3 forwardDirection, Vector3 originPosition)
@@ -65,14 +112,16 @@ public class DiscFlightPlayer : MonoBehaviour
         var disc = useCustomStats
             ? SyntheticDiscBuilder.Build("Custom", customSpeed, customGlide, customTurn, customFade)
             : DiscAeroProfileFactory.Create(discType);
+
+        ThrowPreset preset = shotType == ShotType.Putt ? puttThrow : driveThrow;
         var throwP = new ThrowParams
         {
-            speed = speedMph * 0.44704f,
-            spin = spinRevPerSec * 2f * Mathf.PI,
-            spinDir = spinDir,
-            launchAngle = launchAngleDeg * Mathf.Deg2Rad,
-            noseAngle = noseAngleDeg * Mathf.Deg2Rad,
-            rollAngle = rollAngleDeg * Mathf.Deg2Rad,
+            speed = preset.speedMph * 0.44704f,
+            spin = preset.spinRevPerSec * 2f * Mathf.PI,
+            spinDir = preset.spinDir,
+            launchAngle = preset.launchAngleDeg * Mathf.Deg2Rad,
+            noseAngle = preset.noseAngleDeg * Mathf.Deg2Rad,
+            rollAngle = preset.rollAngleDeg * Mathf.Deg2Rad,
             launchHeight = 1.5f
         };
         float massKg = massGrams / 1000f;
