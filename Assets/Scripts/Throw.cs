@@ -13,8 +13,10 @@ public class Throw : MonoBehaviour
     private bool hasLaunched = false;
 
     public Rigidbody rigidbody;
-    public Camera discCamera;
-    public Camera sceneCamera;
+
+    // Owns the scene/apex throw cameras and switching between them. Resolved in Awake()
+    // the same way discFlightPlayer is, and lives in the scene (see ThrowCamera).
+    public ThrowCamera throwCamera;
     public bool _hasSwitchedBack;
     public float _timeSinceLaunch = 0f;
     public GameObject playerObject; // Assign in the Inspector
@@ -29,12 +31,20 @@ public class Throw : MonoBehaviour
     void Awake()
     {
         _hasCollided = false;
-        GameObject sceneCamObj = GameObject.FindWithTag("MainCamera");
-        if (sceneCamObj != null)
+
+        // FindFirstObjectByType rather than the FindObjectOfType used below: it's the
+        // non-deprecated call in Unity 6, and FindObjectsInactive.Include means we still
+        // find it if its GameObject was left inactive in the scene.
+        if (throwCamera == null)
         {
-            Debug.Log("Camera Found!");
-            sceneCamera = sceneCamObj.GetComponent<Camera>();
+            throwCamera = FindFirstObjectByType<ThrowCamera>(FindObjectsInactive.Include);
         }
+        if (throwCamera == null)
+        {
+            Debug.LogWarning("No ThrowCamera in the scene - camera switching won't happen " +
+                             "for this throw. Add a ThrowCamera component to the scene.");
+        }
+
         playerObject = GameObject.FindWithTag("Player");
         if (playerObject != null)
         {
@@ -107,7 +117,6 @@ public class Throw : MonoBehaviour
         // before updating the UI (DUH!)
         if (!_isFlying && !_hasSwitchedBack && hasLaunched)
         {
-            SwitchCamera(false);
             _hasSwitchedBack = true; // ensure switch only happens once
             Debug.Log("Switching camera");
             //Change slighty to make it look appealing lol
@@ -115,6 +124,12 @@ public class Throw : MonoBehaviour
             {
                 playerObject.transform.position = new Vector3(disc.transform.position.x, disc.transform.position.y + 3.5f, disc.transform.position.z);
             }
+
+            // After the move, not before: EndThrow() puts the scene camera back behind the
+            // player, so it has to read the lie the player just walked to rather than the
+            // one they threw from.
+            throwCamera?.EndThrow();
+            
             Destroy(disc);
         }
         
@@ -156,27 +171,15 @@ public class Throw : MonoBehaviour
         // replacing the old fixed impulse + threshold-based turn/fade force.
         // Fall back to the disc's own facing if no "Player"-tagged object exists.
         Vector3 throwDirection = playerObject != null ? playerObject.transform.forward : transform.forward;
-        discFlightPlayer.BeginFlight(throwDirection, transform.position);
+        Vector3 launchOrigin = playerObject.transform.position;
+        discFlightPlayer.BeginFlight(throwDirection, launchOrigin);
 
         _canLaunch = false;
 
-        SwitchCamera(true);
-    }
-
-    void SwitchCamera(bool changeCamera)
-    {
-        if (changeCamera)
-        {
-            discCamera.enabled = true;
-            sceneCamera.enabled = false;
-            Debug.Log("Switched to disc camera.");
-        }
-        else
-        {
-            discCamera.enabled = false;
-            sceneCamera.enabled = true;
-            Debug.Log("Switched to scene camera.");
-        }
+        // Stage the apex camera against the flight this throw just simulated, and start
+        // tracking the disc from the scene camera.
+        Vector3 apexPosition = discFlightPlayer.GetApexWorldPosition();
+        throwCamera?.BeginThrow(transform, launchOrigin, throwDirection, apexPosition);
     }
 
     private void OnCollisionEnter(Collision other)

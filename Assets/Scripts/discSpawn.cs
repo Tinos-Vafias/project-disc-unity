@@ -14,6 +14,12 @@ public class discSpawn : MonoBehaviour
     // to a scene object that exists at edit time, and discSpawn is the persistent one.
     public ShotType selectedShotType = ShotType.Drive;
 
+    // The player's bag, assigned in the Inspector (it rides on the ThrowCanvas Bag button).
+    // bag.selectedDisc is read once, at spawn time, the same way selectedShotType is - the
+    // disc GameObject does not exist until SpawnDisc() runs, so there is nothing to push
+    // the choice onto earlier. DiscBagUI writes the selection; this only reads it.
+    public PlayerDiscBag bag;
+
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
@@ -49,15 +55,28 @@ public class discSpawn : MonoBehaviour
         selectedShotType = ShotType.Putt;
     }
 
-    public void SpawnDisc()
+    // normalizedPower: 0-1, from powerMeter.GetNormalizedPower(). Defaults to 1 (full power)
+    // so anything still calling this with no argument throws exactly as before.
+    public void SpawnDisc(float normalizedPower = 1f)
     {
-        GameObject spawnedDisc = Instantiate(disc, playerObject.transform.position, Quaternion.identity);
+        GameObject spawnedDisc = Instantiate(disc, playerObject.transform.position, disc.transform.rotation);
         Throw throwScript = spawnedDisc.GetComponentInChildren<Throw>();
         if (throwScript != null)
         {
             if (throwScript.discFlightPlayer != null)
             {
+                // Bag disc first: Launch() below calls BeginFlight(), which reads
+                // useCustomStats/discType/customSpeed.../massGrams to build the aero profile
+                // for this flight. Applying the definition afterwards would simulate the
+                // throw with the previous disc's numbers.
+                DiscDefinition selected = bag != null ? bag.selectedDisc : null;
+                if (selected != null)
+                {
+                    ApplyDiscDefinition(spawnedDisc, throwScript, selected);
+                }
+
                 throwScript.discFlightPlayer.SetShotType(selectedShotType);
+                throwScript.discFlightPlayer.SetPower(normalizedPower);
             }
             throwScript.Launch();
             throwScript._isFlying = true;
@@ -70,4 +89,30 @@ public class discSpawn : MonoBehaviour
         }
     }
     
+    private void ApplyDiscDefinition(GameObject spawnedDisc, Throw throwScript, DiscDefinition def)
+    {
+        DiscFlightPlayer fp = throwScript.discFlightPlayer;
+        if (fp == null) return;
+
+        fp.useCustomStats = def.useCustomStats;
+        fp.discType = def.discType;
+        fp.customSpeed = def.customSpeed;
+        fp.customGlide = def.customGlide;
+        fp.customTurn = def.customTurn;
+        fp.customFade = def.customFade;
+        fp.massGrams = def.massGrams;
+ 
+        if (def.plasticMaterial != null)
+        {
+            // Searched from spawnedDisc's root rather than throwScript's own GameObject,
+            // since Throw can live on a child of the disc root (SpawnDisc() above finds it
+            // via GetComponentInChildren) while the renderer might be a sibling elsewhere
+            // in the hierarchy.
+            MeshRenderer renderer = spawnedDisc.GetComponentInChildren<MeshRenderer>();
+            if (renderer != null)
+            {
+                renderer.material = def.plasticMaterial;
+            }
+        }
+    }
 }
